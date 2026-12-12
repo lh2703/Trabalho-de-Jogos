@@ -1,73 +1,5 @@
 (() => {
   "use strict";
-  const canvas = document.getElementById("game"), ctx = canvas.getContext("2d");
-  const W = 31, H = 21, T = 30, OX = 0, OY = 0;
-  const ui = { crystals: document.getElementById("crystals"), steps: document.getElementById("steps"), lives: document.getElementById("lives"), overlay: document.getElementById("overlay"), title: document.getElementById("overlay-title"), text: document.getElementById("overlay-text"), start: document.getElementById("start") };
-  let map = [], player = { x: 1, y: 1 }, enemy = { x: W - 2, y: H - 2 }, crystals = [], exit = { x: W - 2, y: 1 }, collected = 0, steps = 0, lives = 3, active = false, turn = 0, seed = 1;
-  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  function rand() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
-  // Perlin noise 2D: gradientes pseudoaleatórios nos cantos + interpolação suave.
-  function hash(x, y) { let n = Math.sin(x * 127.1 + y * 311.7 + seed * .001) * 43758.5453; return n - Math.floor(n) }
-  function fade(t) { return t * t * t * (t * (t * 6 - 15) + 10) }
-  function grad(ix, iy, x, y) { const a = hash(ix, iy) * Math.PI * 2; return Math.cos(a) * (x - ix) + Math.sin(a) * (y - iy) }
-  function perlin(x, y) { let x0 = Math.floor(x), y0 = Math.floor(y), u = fade(x - x0), v = fade(y - y0); let a = grad(x0, y0, x, y), b = grad(x0 + 1, y0, x, y), c = grad(x0, y0 + 1, x, y), d = grad(x0 + 1, y0 + 1, x, y); let lerp = (p, q, t) => p + (q - p) * t; return lerp(lerp(a, b, u), lerp(c, d, u), v) * .9 }
-  function generate() {
-    seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0; map = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => {
-      if (x === 0 || y === 0 || x === W - 1 || y === H - 1) return 1;
-      let n = perlin(x * .19, y * .19) + .45 * perlin(x * .39 + 20, y * .39 + 20);
-      return n < -.12 ? 1 : 0;
-    }));
-    // Área inicial e corredor central garantem um espaço jogável.
-    for (let y = 1; y < 6; y++)for (let x = 1; x < 7; x++)map[y][x] = 0;
-    for (let x = 2; x < W - 2; x++)map[Math.floor(H / 2)][x] = 0;
-    for (let y = 3; y < H - 2; y++)map[y][Math.floor(W / 2)] = 0;
-    for (let y = H - 6; y < H - 1; y++)for (let x = W - 7; x < W - 1; x++)map[y][x] = 0;
-    // Garante uma rota livre e conectada até o portal no canto superior direito.
-    for (let x = Math.floor(W / 2); x <= W - 3; x++)map[2][x] = 0;
-    for (let y = 2; y <= Math.floor(H / 2); y++)map[y][Math.floor(W / 2)] = 0;
-    map[exit.y][exit.x] = 0;
-    // Conecta bolsões ao corredor usando pequenas aberturas determinísticas.
-    for (let y = 2; y < H - 2; y += 4)for (let x = 2; x < W - 2; x += 5) { if (map[y][x] === 0) { map[y][Math.floor(W / 2)] = 0; } }
-    player = { x: 2, y: 2 }; enemy = { x: W - 3, y: H - 3 }; exit = { x: W - 3, y: 2 };
-    crystals = []; collected = 0; steps = 0; lives = 3; turn = 0;
-    let attempts = 0; while (crystals.length < 5 && attempts++ < 2000) { let x = 1 + Math.floor(rand() * (W - 2)), y = 1 + Math.floor(rand() * (H - 2)); if (!map[y][x] && dist({ x, y }, player) > 5 && dist({ x, y }, enemy) > 4 && !(x === exit.x && y === exit.y) && !crystals.some(c => c.x === x && c.y === y)) crystals.push({ x, y }); }
-    updateUI(); draw();
-  }
-  function dist(a, b) { return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) }
-  function walk(x, y) { return x >= 0 && x < W && y >= 0 && y < H && map[y][x] === 0 }
-  function key(x, y) { return x + "," + y }
-  // A*: lista aberta ordenada pela soma f=g+h; heurística Manhattan para grade ortogonal.
-  function astar(start, goal) {
-    let open = [{ x: start.x, y: start.y, g: 0, f: dist(start, goal) }], came = new Map(), gscore = new Map([[key(start.x, start.y), 0]]), closed = new Set();
-    while (open.length) {
-      open.sort((a, b) => a.f - b.f); let cur = open.shift(), ck = key(cur.x, cur.y); if (closed.has(ck)) continue; if (cur.x === goal.x && cur.y === goal.y) { let path = [cur]; while (came.has(key(path[0].x, path[0].y))) path.unshift(came.get(key(path[0].x, path[0].y))); return path; }
-      closed.add(ck); for (const [dx, dy] of dirs) { let nx = cur.x + dx, ny = cur.y + dy, nk = key(nx, ny); if (!walk(nx, ny) || closed.has(nk)) continue; let ng = cur.g + 1; if (ng < (gscore.get(nk) ?? Infinity)) { came.set(nk, cur); gscore.set(nk, ng); open.push({ x: nx, y: ny, g: ng, f: ng + dist({ x: nx, y: ny }, goal) }); } }
-    } return [];
-  }
-  function move(dx, dy) {
-    if (!active) return; let nx = player.x + dx, ny = player.y + dy; if (!walk(nx, ny)) return; player.x = nx; player.y = ny; steps++; let ci = crystals.findIndex(c => c.x === nx && c.y === ny); if (ci >= 0) { crystals.splice(ci, 1); collected++; }
-    if (player.x === exit.x && player.y === exit.y && collected === 5) { finish(true); return; }
-    turn++; if (turn % 2 === 0) enemyTurn(); if (enemy.x === player.x && enemy.y === player.y) { lives--; if (lives <= 0) { finish(false); return; } player = { x: 2, y: 2 }; }
-    updateUI(); draw();
-  }
-  function enemyTurn() { let path = astar(enemy, player); if (path.length > 1) { enemy = { x: path[1].x, y: path[1].y }; } }
-  function updateUI() { ui.crystals.textContent = collected + " / 5"; ui.steps.textContent = steps; ui.lives.textContent = lives }
-  function finish(win) { active = false; ui.title.textContent = win ? "VOCÊ ESCAPOU!" : "A SENTINELA TE ALCANÇOU"; ui.text.textContent = win ? `Você reuniu os 5 cristais em ${steps} passos e encontrou o portal.` : "Suas vidas acabaram. Gere outro dungeon e tente novamente."; ui.start.textContent = "JOGAR NOVAMENTE"; ui.overlay.classList.remove("hidden") }
-  function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    for (let y = 0; y < H; y++)for (let x = 0; x < W; x++) { let px = x * T, py = y * T; if (map[y][x]) { ctx.fillStyle = "#172733"; ctx.fillRect(px, py, T, T); ctx.fillStyle = "#203744"; ctx.fillRect(px + 2, py + 2, T - 4, T - 4); ctx.fillStyle = "#294553"; ctx.fillRect(px + 5, py + 5, 3, 3) } else { ctx.fillStyle = (x + y) % 2 ? "#101e28" : "#12222d"; ctx.fillRect(px, py, T, T); ctx.strokeStyle = "#1b303b"; ctx.strokeRect(px + .5, py + .5, T - 1, T - 1); } }
-    // Portal
-    ctx.fillStyle = "#1c594d"; ctx.beginPath(); ctx.arc(exit.x * T + 15, exit.y * T + 15, 12, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = "#65f0c2"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(exit.x * T + 15, exit.y * T + 15, 8, 0, Math.PI * 2); ctx.stroke();
-    crystals.forEach(c => { let x = c.x * T + 15, y = c.y * T + 15; ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4); ctx.fillStyle = "#76dfff"; ctx.shadowColor = "#76dfff"; ctx.shadowBlur = 12; ctx.fillRect(-6, -6, 12, 12); ctx.restore(); });
-    // Sentinela
-    ctx.fillStyle = "#ff647c"; ctx.shadowColor = "#ff647c"; ctx.shadowBlur = 15; ctx.beginPath(); ctx.arc(enemy.x * T + 15, enemy.y * T + 15, 10, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = "#38131f"; ctx.fillRect(enemy.x * T + 10, enemy.y * T + 12, 3, 3); ctx.fillRect(enemy.x * T + 17, enemy.y * T + 12, 3, 3);
-    // Player
-    ctx.fillStyle = "#ffe08a"; ctx.shadowColor = "#ffe08a"; ctx.shadowBlur = 13; ctx.beginPath(); ctx.arc(player.x * T + 15, player.y * T + 15, 9, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = "#513c17"; ctx.fillRect(player.x * T + 12, player.y * T + 13, 2, 2); ctx.fillRect(player.x * T + 17, player.y * T + 13, 2, 2);
-  }
-  function start() { generate(); active = true; ui.overlay.classList.add("hidden") }
-  ui.start.addEventListener("click", start);
-  window.addEventListener("keydown", e => { let k = e.key.toLowerCase(), d = { arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1], arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0] }; if (k === "r") { start(); return } if (d[k]) { e.preventDefault(); move(...d[k]) } });
-  "use strict";
 
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
@@ -375,13 +307,16 @@
   }
 
   function updateUI() {
+    const remaining = TOTAL_CRYSTALS - collected;
     ui.crystals.textContent = `${collected} / ${TOTAL_CRYSTALS}`;
     ui.steps.textContent = steps;
     ui.lives.textContent = "♥".repeat(Math.max(0, lives)) + "♡".repeat(Math.max(0, MAX_LIVES - lives));
     ui.hint.textContent =
-      collected === TOTAL_CRYSTALS
+      remaining === 0
         ? "Portal desperto! Alcance a saída."
-        : `Objetivo: colecionar ${TOTAL_CRYSTALS - collected} cristal(is)`;
+        : remaining === 1
+          ? "Objetivo: falta 1 cristal"
+          : `Objetivo: faltam ${remaining} cristais`;
   }
 
   function finish(win) {
@@ -451,34 +386,34 @@
     const floorAbove = y > 0 && map[y - 1][x] === 0;
 
     // Topo da parede (bloco de rocha)
-    ctx.fillStyle = "#2d2738";
+    ctx.fillStyle = "#3a3247";
     ctx.fillRect(px, py, T, T);
 
     // Borda superior iluminada quando faz divisa com o chão acima
     if (floorAbove) {
-      ctx.fillStyle = "#453d54";
+      ctx.fillStyle = "#594e6b";
       ctx.fillRect(px, py, T, 2);
     }
 
     // Textura sutil de pedra no topo
-    ctx.fillStyle = "#241f2e";
+    ctx.fillStyle = "#30293b";
     ctx.fillRect(px + 4, py + 5, 8, 4);
     ctx.fillRect(px + 18, py + 11, 7, 3);
     if (decor.moss) {
-      ctx.fillStyle = "#2f4a3c";
+      ctx.fillStyle = "#355444";
       ctx.fillRect(px + 12, py + 4, 5, 3);
     }
 
     // Fachada frontal 2.5D quando há piso logo abaixo
     if (floorBelow) {
-      ctx.fillStyle = "#4a4159";
+      ctx.fillStyle = "#594e6b";
       ctx.fillRect(px, py + T - 12, T, 2);
 
-      ctx.fillStyle = "#1c1724";
+      ctx.fillStyle = "#262030";
       ctx.fillRect(px, py + T - 10, T, 10);
 
       // Tijolos da fachada
-      ctx.fillStyle = "#120e18";
+      ctx.fillStyle = "#16121d";
       ctx.fillRect(px, py + T - 5, T, 1);
       ctx.fillRect(px + 9, py + T - 10, 1, 5);
       ctx.fillRect(px + 22, py + T - 10, 1, 5);
