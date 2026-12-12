@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eco Dungeon</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <main class="cabinet">
+    <header class="hud-bar">
+      <div class="brand">
+        <h1>ECO DUNGEON</h1>
+        <p class="tagline">Subsolo procedural · Fuja da sentinela</p>
+      </div>
+
+      <div class="hud-stats" aria-label="Status da partida">
+        <div class="stat-box">
+          <span class="stat-label">CRISTAIS</span>
+          <strong class="stat-value crystal-val" id="crystals">0 / 5</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">PASSOS</span>
+          <strong class="stat-value" id="steps">0</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">VIDAS</span>
+          <strong class="stat-value lives-val" id="lives">♥♥♥</strong>
+        </div>
+      </div>
+    </header>
+
+    <section class="viewport">
+      <canvas id="game" width="930" height="630" aria-label="Tabuleiro do Eco Dungeon"></canvas>
+
+      <div class="overlay" id="overlay">
+        <div class="dialog">
+          <div class="dialog-head">
+            <span class="badge" id="overlay-badge">ANDAR 01</span>
+          </div>
+          <h2 id="overlay-title">ECO DUNGEON</h2>
+          <p class="dialog-copy" id="overlay-text">
+            Recolha os 5 cristais pelas galerias de pedra e chegue ao portal de saída antes que a sentinela te alcance.
+          </p>
+
+          <ul class="legend" aria-label="Elementos do mapa">
+            <li><span class="swatch swatch-player"></span>Você</li>
+            <li><span class="swatch swatch-crystal"></span>Cristal</li>
+            <li><span class="swatch swatch-enemy"></span>Sentinela (A*)</li>
+            <li><span class="swatch swatch-portal"></span>Portal</li>
+          </ul>
+
+          <button type="button" id="start">JOGAR</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="controls-bar">
+      <div class="keys">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou <kbd>Setas</kbd> Mover</span>
+        <span><kbd>R</kbd> Novo mapa</span>
+      </div>
+      <div class="objective-hint" id="objective-hint">Objetivo: colecionar 5 cristais</div>
+    </footer>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+
+</html>
